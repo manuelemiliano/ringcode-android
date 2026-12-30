@@ -1,0 +1,6 @@
+{
+  "name": "TimbreQR",
+  "description": "Timbre digital inteligente con códigos QR, videollamadas WebRTC 1 a 1, geovalla, modo condominio, alertas Telecom y bitácora local con grabación.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

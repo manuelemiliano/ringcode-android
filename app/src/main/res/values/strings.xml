@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TimbreQR</string>
+    <string name="nav_doorbells">Timbres</string>
+    <string name="nav_invitations">Invitaciones</string>
+    <string name="nav_logs">Bitácora</string>
+    <string name="nav_settings">Ajustes</string>
+    <string name="auth_title">Acceso inteligente por QR</string>
+    <string name="auth_subtitle">Gestiona timbres, condominios y videollamadas exclusivas 1 a 1 desde tu Android.</string>
+    <string name="auth_login">Iniciar sesión</string>
+    <string name="auth_register">Crear cuenta</string>
+    <string name="auth_verify_email">Verificar correo</string>
+    <string name="auth_forgot_password">Recuperar contraseña</string>
+    <string name="auth_visitor_mode">Modo Visitante (Escanear QR)</string>
+    <string name="telecom_account_label">TimbreQR Videollamadas</string>
+    <string name="notification_channel_calls">Llamadas entrantes de TimbreQR</string>
+    <string name="notification_channel_calls_desc">Alertas de alta prioridad cuando un visitante escanea tu timbre QR.</string>
+    <string name="notification_channel_active">Videollamada activa</string>
+    <string name="notification_channel_active_desc">Mantiene el audio y video activos durante la conversación con el visitante.</string>
+</resources>
