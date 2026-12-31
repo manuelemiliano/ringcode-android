@@ -39,7 +39,7 @@ class CallForegroundService : Service() {
         )
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ACTIVE_CALL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_doorbell)
             .setContentTitle(title)
             .setContentText(subtitle)
             .setOngoing(true)

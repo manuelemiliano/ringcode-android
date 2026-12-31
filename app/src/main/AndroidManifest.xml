@@ -18,9 +18,11 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- TelecomManager self-managed VoIP calls & active video call Foreground Service -->
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
@@ -75,6 +77,19 @@
             android:name=".telecom.CallForegroundService"
             android:exported="false"
             android:foregroundServiceType="phoneCall|camera|microphone" />
+
+        <!-- Firebase Cloud Messaging service -->
+        <service
+            android:name=".fcm.TimbreMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".telecom.CallActionReceiver"
+            android:exported="false" />
 
         <!-- Zero-permission FileProvider for printable QR export & recording sharing -->
         <provider

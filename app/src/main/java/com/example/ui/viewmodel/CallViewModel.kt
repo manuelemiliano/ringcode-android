@@ -16,6 +16,8 @@ import com.example.telecom.TimbreTelecomManager
 import com.example.data.remote.ReverbConnectionState
 import com.example.data.remote.ReverbEvent
 import com.example.data.remote.ReverbWebSocketClient
+import com.example.fcm.FcmEvent
+import com.example.fcm.FcmEventBus
 import com.example.webrtc.WebRtcCallManager
 import com.example.webrtc.WebRtcSessionState
 import kotlinx.coroutines.Job
@@ -84,7 +86,9 @@ class CallViewModel(
 
     init {
         observeReverbEvents()
+        observeFcmEvents()
         observeTelecomActions()
+        restorePendingFcmIncomingCall()
     }
 
     fun connectReverbForAuthenticatedUser() {
@@ -118,6 +122,46 @@ class CallViewModel(
         }
     }
 
+    private fun observeFcmEvents() {
+        viewModelScope.launch {
+            FcmEventBus.events.collect { event ->
+                when (event) {
+                    is FcmEvent.IncomingCall -> handleIncomingCall(event.payload)
+                    is FcmEvent.CallCancelled -> handleCallCancelled(event.callUuid)
+                    is FcmEvent.CallEnded -> handleRemoteCallEnded(event.callUuid)
+                    is FcmEvent.CallAnsweredElsewhere -> handleRemoteCallAnswered(
+                        ReverbEvent.CallAnswered(
+                            callUuid = event.callUuid,
+                            answeredByUserId = event.answeredByUserId,
+                            answeredByName = event.answeredByName
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun restorePendingFcmIncomingCall() {
+        val pending = FcmEventBus.consumePendingIncomingCall() ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(incomingCall = pending) }
+            reverbClient.subscribeCallChannel(pending.callUuid, isPrivate = true)
+            val session = repository.sessionFlow.first()
+            if (session.autoDownloadSnapshots && !pending.snapshotUrl.isNullOrBlank()) {
+                val dl = repository.downloadSnapshotLocally(pending.callUuid, pending.snapshotUrl)
+                if (dl is ApiResult.Success) {
+                    val localPath = dl.data.absolutePath
+                    _state.update { current ->
+                        val inc = current.incomingCall
+                        if (inc != null && inc.callUuid == pending.callUuid) {
+                            current.copy(incomingCall = inc.copy(localSnapshotPath = localPath))
+                        } else current
+                    }
+                }
+            }
+        }
+    }
+
     private fun observeTelecomActions() {
         viewModelScope.launch {
             TimbreConnectionService.actions.collect { action ->
@@ -133,6 +177,12 @@ class CallViewModel(
     private val pendingSignals = mutableMapOf<String, MutableList<ReverbEvent.WebRtcSignal>>()
 
     private suspend fun handleIncomingCall(payload: IncomingCallPayload) {
+        val currentState = _state.value
+        if (currentState.incomingCall?.callUuid == payload.callUuid ||
+            currentState.activeCall?.callUuid == payload.callUuid
+        ) {
+            return
+        }
         val session = repository.sessionFlow.first()
 
         // Immediately show incoming call screen and start local ringtone/vibration + TelecomManager

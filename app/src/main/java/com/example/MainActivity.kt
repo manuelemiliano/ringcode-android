@@ -52,6 +52,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.telecom.TimbreConnectionService
+import com.example.telecom.TimbreTelecomManager
 import com.example.ui.screens.ActiveCallScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CallLogsScreen
@@ -89,6 +91,7 @@ private val TopDestinations = listOf(
 
 class MainActivity : ComponentActivity() {
     private var deepLinkQrHash by mutableStateOf<String?>(null)
+    private var pendingAnswerCallUuid by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -102,7 +105,9 @@ class MainActivity : ComponentActivity() {
                 TimbreQRAppRoot(
                     container = container,
                     initialDeepLinkQr = deepLinkQrHash,
-                    onConsumeDeepLink = { deepLinkQrHash = null }
+                    onConsumeDeepLink = { deepLinkQrHash = null },
+                    pendingAnswerCallUuid = pendingAnswerCallUuid,
+                    onConsumePendingAnswer = { pendingAnswerCallUuid = null }
                 )
             }
         }
@@ -114,6 +119,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
+        val callAction = intent?.getStringExtra(TimbreTelecomManager.EXTRA_CALL_ACTION)
+        val callUuid = intent?.getStringExtra(TimbreConnectionService.EXTRA_CALL_UUID)
+        if (callAction == TimbreTelecomManager.ACTION_ANSWER && !callUuid.isNullOrBlank()) {
+            pendingAnswerCallUuid = callUuid
+        }
+
         val data = intent?.data ?: return
         if (data.scheme == "timbreqr" && data.host == "qr") {
             val hash = data.pathSegments.firstOrNull()
@@ -128,7 +139,9 @@ class MainActivity : ComponentActivity() {
 private fun TimbreQRAppRoot(
     container: AppContainer,
     initialDeepLinkQr: String?,
-    onConsumeDeepLink: () -> Unit
+    onConsumeDeepLink: () -> Unit,
+    pendingAnswerCallUuid: String?,
+    onConsumePendingAnswer: () -> Unit
 ) {
     val authViewModel: AuthViewModel = viewModel(factory = AuthViewModel.factory(container.repository))
     val doorbellsViewModel: DoorbellsViewModel = viewModel(factory = DoorbellsViewModel.factory(container.repository))
@@ -174,6 +187,15 @@ private fun TimbreQRAppRoot(
             showVisitorOverlay = true
             callViewModel.resolveVisitorQr(initialDeepLinkQr)
             onConsumeDeepLink()
+        }
+    }
+
+    LaunchedEffect(pendingAnswerCallUuid, callState.incomingCall?.callUuid) {
+        val targetUuid = pendingAnswerCallUuid
+        val incoming = callState.incomingCall
+        if (!targetUuid.isNullOrBlank() && incoming != null && incoming.callUuid == targetUuid) {
+            callViewModel.answerIncomingCall()
+            onConsumePendingAnswer()
         }
     }
 

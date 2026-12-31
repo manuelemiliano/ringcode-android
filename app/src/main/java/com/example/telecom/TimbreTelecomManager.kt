@@ -12,6 +12,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -19,7 +20,9 @@ import android.telecom.DisconnectCause
 import android.telecom.PhoneAccount
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
 import com.example.MainActivity
 import com.example.R
 import com.example.data.model.IncomingCallPayload
@@ -72,15 +75,17 @@ class TimbreTelecomManager(private val context: Context) {
             }
         }
 
-        // 2. Post high-priority incoming call notification
-        showIncomingCallNotification(payload)
-
-        // 3. Start user-selected local device ringtone & haptic pulse
+        // 2. Start user-selected local device ringtone & haptic pulse
         startRinging(ringtoneUriString, vibrate)
+
+        // 3. Post high-priority incoming call notification (after startRinging)
+        showIncomingCallNotification(payload)
     }
 
     fun startRinging(ringtoneUriString: String?, vibrate: Boolean) {
-        stopRinging()
+        runCatching { activeRingtone?.stop() }
+        activeRingtone = null
+        stopVibration()
         val uri = ringtoneUriString?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
         runCatching {
@@ -128,34 +133,119 @@ class TimbreTelecomManager(private val context: Context) {
             ).apply {
                 description = context.getString(R.string.notification_channel_calls_desc)
                 enableVibration(true)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                setSound(null, null)
             }
             nm.createNotificationChannel(channel)
         }
 
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        val fullScreenIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(TimbreConnectionService.EXTRA_CALL_UUID, payload.callUuid)
         }
-        val pendingIntent = PendingIntent.getActivity(
+        val fullScreenPendingIntent = PendingIntent.getActivity(
             context,
             2001,
-            intent,
+            fullScreenIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val unitInfo = payload.unitLabel?.let { " • $it" }.orEmpty()
-        val notification = NotificationCompat.Builder(context, CHANNEL_INCOMING)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Visitante en ${payload.doorbellName}$unitInfo")
+        val answerIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(TimbreConnectionService.EXTRA_CALL_UUID, payload.callUuid)
+            putExtra(EXTRA_CALL_ACTION, ACTION_ANSWER)
+        }
+        val answerPendingIntent = PendingIntent.getActivity(
+            context,
+            2003,
+            answerIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val rejectIntent = Intent(context, CallActionReceiver::class.java).apply {
+            action = CallActionReceiver.ACTION_REJECT_CALL
+            putExtra(TimbreConnectionService.EXTRA_CALL_UUID, payload.callUuid)
+        }
+        val rejectPendingIntent = PendingIntent.getBroadcast(
+            context,
+            2004,
+            rejectIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val unitInfo = payload.unitLabel?.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
+        val callerName = "${payload.doorbellName.ifBlank { "TimbreQR" }}$unitInfo"
+        val caller = Person.Builder()
+            .setName(callerName)
+            .setImportant(true)
+            .build()
+
+        val baseBuilder = NotificationCompat.Builder(context, CHANNEL_INCOMING)
+            .setSmallIcon(R.drawable.ic_stat_doorbell)
+            .setContentTitle("Visitante en $callerName")
             .setContentText("Toca para ver la foto del visitante y contestar")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setOngoing(true)
-            .setContentIntent(pendingIntent)
+            .setContentIntent(fullScreenPendingIntent)
+            .setFullScreenIntent(fullScreenPendingIntent, true)
+
+        val callStyleNotification = baseBuilder
+            .setStyle(
+                NotificationCompat.CallStyle.forIncomingCall(
+                    caller,
+                    rejectPendingIntent,
+                    answerPendingIntent
+                )
+            )
             .build()
 
-        runCatching { nm.notify(INCOMING_NOTIFICATION_ID, notification) }
+        wakeScreenBriefly()
+        val postedCallStyle = runCatching {
+            nm.notify(INCOMING_NOTIFICATION_ID, callStyleNotification)
+        }.onFailure {
+            Log.e("TimbreTelecomManager", "CallStyle notification failed, using standard fallback", it)
+        }.isSuccess
+
+        if (!postedCallStyle) {
+            val fallbackNotification = NotificationCompat.Builder(context, CHANNEL_INCOMING)
+                .setSmallIcon(R.drawable.ic_stat_doorbell)
+                .setContentTitle("Visitante en $callerName")
+                .setContentText("Toca para ver la foto del visitante y contestar")
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setAutoCancel(true)
+                .setOngoing(true)
+                .setContentIntent(fullScreenPendingIntent)
+                .setFullScreenIntent(fullScreenPendingIntent, true)
+                .addAction(0, "Rechazar", rejectPendingIntent)
+                .addAction(R.drawable.ic_stat_doorbell, "Contestar", answerPendingIntent)
+                .build()
+
+            runCatching { nm.notify(INCOMING_NOTIFICATION_ID, fallbackNotification) }
+                .onFailure { Log.e("TimbreTelecomManager", "Fallback notification also failed", it) }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun wakeScreenBriefly() {
+        runCatching {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+            if (!pm.isInteractive) {
+                val wl = pm.newWakeLock(
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                    "TimbreQR:IncomingCallWake"
+                )
+                wl.acquire(5_000L)
+            }
+        }
     }
 
     private fun cancelIncomingNotification() {
@@ -197,7 +287,9 @@ class TimbreTelecomManager(private val context: Context) {
 
     companion object {
         const val ACCOUNT_ID = "timbreqr_self_managed_account"
-        const val CHANNEL_INCOMING = "timbreqr_incoming_calls"
+        const val CHANNEL_INCOMING = "timbreqr_incoming_calls_v2"
         const val INCOMING_NOTIFICATION_ID = 4091
+        const val EXTRA_CALL_ACTION = "extra_call_action"
+        const val ACTION_ANSWER = "answer"
     }
 }
