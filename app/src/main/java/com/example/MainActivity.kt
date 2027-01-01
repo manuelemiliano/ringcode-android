@@ -56,6 +56,7 @@ import com.example.telecom.TimbreConnectionService
 import com.example.telecom.TimbreTelecomManager
 import com.example.ui.screens.ActiveCallScreen
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.BlockedCallersScreen
 import com.example.ui.screens.CallLogsScreen
 import com.example.ui.screens.DoorbellDetailScreen
 import com.example.ui.screens.DoorbellsScreen
@@ -73,6 +74,7 @@ private const val ROUTE_INVITATIONS = "invitations"
 private const val ROUTE_LOGS = "logs"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_DOORBELL_DETAIL = "doorbell_detail/{uuid}"
+private const val ROUTE_BLOCKED_CALLERS = "blocked_callers"
 private const val ROUTE_VISITOR = "visitor"
 
 private data class NavDestination(
@@ -159,6 +161,7 @@ private fun TimbreQRAppRoot(
     val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
     val doorbellsState by doorbellsViewModel.uiState.collectAsStateWithLifecycle()
     val localLogs by doorbellsViewModel.callLogs.collectAsStateWithLifecycle()
+    val blockedCallers by doorbellsViewModel.blockedCallers.collectAsStateWithLifecycle()
     val callState by callViewModel.state.collectAsStateWithLifecycle()
     val reverbState by callViewModel.reverbState.collectAsStateWithLifecycle()
     val webRtcState by callViewModel.webRtcState.collectAsStateWithLifecycle()
@@ -231,7 +234,8 @@ private fun TimbreQRAppRoot(
                 IncomingCallScreen(
                     payload = incomingCall,
                     onAnswer = { callViewModel.answerIncomingCall() },
-                    onReject = { callViewModel.rejectIncomingCall() }
+                    onReject = { callViewModel.rejectIncomingCall() },
+                    onBlock = { callViewModel.blockIncomingCaller() }
                 )
             }
             // Priority 3: Visitor Mode (Section F public endpoints, accessible before or after login)
@@ -421,7 +425,8 @@ private fun TimbreQRAppRoot(
                                         uiState = doorbellsState,
                                         onSyncAll = doorbellsViewModel::syncAllLogs,
                                         onDownloadSnapshot = doorbellsViewModel::downloadSnapshot,
-                                        onDeleteLog = doorbellsViewModel::deleteLocalLog
+                                        onDeleteLog = doorbellsViewModel::deleteLocalLog,
+                                        onBlockCaller = doorbellsViewModel::blockCaller
                                     )
                                 }
 
@@ -439,10 +444,20 @@ private fun TimbreQRAppRoot(
                                         onSaveAlertPrefs = doorbellsViewModel::saveAlertPrefs,
                                         onSyncFcmToken = doorbellsViewModel::syncFcmToken,
                                         onOpenVisitorMode = { showVisitorOverlay = true },
+                                        onOpenBlockedCallers = { navController.navigate(ROUTE_BLOCKED_CALLERS) },
+                                        blockedCount = blockedCallers.size,
                                         onLogout = {
                                             callViewModel.disconnectReverb()
                                             authViewModel.logout {}
                                         }
+                                    )
+                                }
+
+                                composable(ROUTE_BLOCKED_CALLERS) {
+                                    BlockedCallersScreen(
+                                        blockedCallers = blockedCallers,
+                                        onBack = { navController.popBackStack() },
+                                        onUnblock = doorbellsViewModel::unblockCaller
                                     )
                                 }
                             }

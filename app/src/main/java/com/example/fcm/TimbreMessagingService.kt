@@ -87,7 +87,12 @@ class TimbreMessagingService : FirebaseMessagingService() {
                     unitLabel = data["unit_label"] ?: data["unitLabel"],
                     snapshotUrl = data["snapshot_url"] ?: data["snapshotUrl"],
                     geofenceVerified = (data["geofence_verified"] ?: data["geofenceVerified"])?.toBooleanStrictOrNull() ?: false,
-                    distanceMeters = (data["distance_meters"] ?: data["distanceMeters"])?.toIntOrNull()
+                    distanceMeters = (data["distance_meters"] ?: data["distanceMeters"])?.toIntOrNull(),
+                    callerId = data["caller_id"]
+                        ?: data["visitor_fingerprint"]
+                        ?: data["caller_identifier"]
+                        ?: data["visitor_id"],
+                    callerLabel = data["caller_label"] ?: data["visitor_name"]
                 )
                 handleIncomingCallPush(container, payload)
                 return

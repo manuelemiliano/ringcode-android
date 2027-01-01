@@ -3,6 +3,7 @@ package com.example.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.BlockedCallerEntity
 import com.example.data.local.CallLogEntity
 import com.example.data.model.CondoUnitDto
 import com.example.data.model.CreateDoorbellRequest
@@ -55,6 +56,26 @@ class DoorbellsViewModel(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
     )
+
+    val blockedCallers: StateFlow<List<BlockedCallerEntity>> = repository.blockedCallersFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    fun blockCaller(callerId: String, label: String, doorbellName: String) {
+        viewModelScope.launch {
+            repository.blockCaller(callerId, label, doorbellName)
+            _uiState.update { it.copy(feedbackMessage = "Visitante bloqueado en este dispositivo.") }
+        }
+    }
+
+    fun unblockCaller(callerId: String) {
+        viewModelScope.launch {
+            repository.unblockCaller(callerId)
+            _uiState.update { it.copy(feedbackMessage = "Visitante desbloqueado.") }
+        }
+    }
 
     fun clearFeedback() {
         _uiState.update { it.copy(feedbackMessage = null, errorMessage = null) }

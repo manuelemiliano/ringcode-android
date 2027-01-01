@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "229155895855",
+    "project_id": "ringcode-e74bd",
+    "storage_bucket": "ringcode-e74bd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:229155895855:android:de61a837d745588723e4da",
+        "android_client_info": {
+          "package_name": "com.aistudio.timbreqr.kxmzqr"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDztxNX9HZuCETIhY-ivOsq68pONcS9DVA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

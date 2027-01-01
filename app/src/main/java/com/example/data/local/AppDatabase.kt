@@ -27,7 +27,17 @@ data class CallLogEntity(
     val localSnapshotPath: String? = null,
     val localRecordingPath: String? = null,
     val recordingSizeBytes: Long = 0L,
+    val callerId: String? = null,
+    val callerLabel: String? = null,
     val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "blocked_callers")
+data class BlockedCallerEntity(
+    @PrimaryKey val callerId: String,
+    val label: String,
+    val doorbellName: String,
+    val blockedAtMillis: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "doorbells_cache")
@@ -99,14 +109,30 @@ interface DoorbellCacheDao {
     suspend fun clearAll()
 }
 
+@Dao
+interface BlockedCallerDao {
+    @Query("SELECT * FROM blocked_callers ORDER BY blockedAtMillis DESC")
+    fun observeAll(): Flow<List<BlockedCallerEntity>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM blocked_callers WHERE callerId = :callerId)")
+    suspend fun isBlocked(callerId: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(caller: BlockedCallerEntity)
+
+    @Query("DELETE FROM blocked_callers WHERE callerId = :callerId")
+    suspend fun deleteById(callerId: String)
+}
+
 @Database(
-    entities = [CallLogEntity::class, DoorbellCacheEntity::class],
-    version = 1,
+    entities = [CallLogEntity::class, DoorbellCacheEntity::class, BlockedCallerEntity::class],
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun callLogDao(): CallLogDao
     abstract fun doorbellCacheDao(): DoorbellCacheDao
+    abstract fun blockedCallerDao(): BlockedCallerDao
 
     companion object {
         @Volatile

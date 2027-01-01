@@ -101,25 +101,88 @@ object QrCodeStudioEngine {
             qrPlatePaint
         )
 
-        // Generate ZXing BitMatrix
+        // Generate ZXing BitMatrix at exact 1:1 module resolution
         val hints = mapOf(
             EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H,
-            EncodeHintType.MARGIN to 1,
+            EncodeHintType.MARGIN to 2,
             EncodeHintType.CHARACTER_SET to "UTF-8"
         )
         val safeContent = qrContent.ifBlank { "timbreqr://qr/demo" }
-        val matrix = QRCodeWriter().encode(safeContent, BarcodeFormat.QR_CODE, 45, 45, hints)
+        val matrix = QRCodeWriter().encode(safeContent, BarcodeFormat.QR_CODE, 0, 0, hints)
         val modules = matrix.width
         val cellSize = qrBoxSize / modules
 
-        val modulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fgColor }
-        val finderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor }
+        var minX = modules
+        var minY = modules
+        var maxX = -1
+        var maxY = -1
+        for (y in 0 until matrix.height) {
+            for (x in 0 until matrix.width) {
+                if (matrix[x, y]) {
+                    if (x < minX) minX = x
+                    if (y < minY) minY = y
+                    if (x > maxX) maxX = x
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
 
-        for (y in 0 until modules) {
-            for (x in 0 until modules) {
-                if (!matrix[x, y]) continue
-                val isFinder = (x < 8 && y < 8) || (x >= modules - 8 && y < 8) || (x < 8 && y >= modules - 8)
-                val paint = if (isFinder) finderPaint else modulePaint
+        fun isFinderModule(x: Int, y: Int): Boolean {
+            if (maxX < 0) return false
+            val inTopLeft = x in minX..(minX + 6) && y in minY..(minY + 6)
+            val inTopRight = x in (maxX - 6)..maxX && y in minY..(minY + 6)
+            val inBottomLeft = x in minX..(minX + 6) && y in (maxY - 6)..maxY
+            return inTopLeft || inTopRight || inBottomLeft
+        }
+
+        val modulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fgColor }
+        val finderStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentColor
+            this.style = Paint.Style.STROKE
+            strokeWidth = cellSize
+        }
+        val finderFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentColor
+            this.style = Paint.Style.FILL
+        }
+
+        // Draw the three 7x7 finder patterns as continuous shapes so all styles scan reliably
+        if (maxX >= 6 && maxY >= 6) {
+            val finderOrigins = listOf(
+                minX to minY,
+                (maxX - 6) to minY,
+                minX to (maxY - 6)
+            )
+            val outerCorner = if (style.dotStyle == "square") 0f else cellSize * 1.15f
+            val innerCorner = if (style.dotStyle == "square") 0f else cellSize * 0.65f
+            for ((fx, fy) in finderOrigins) {
+                val left = qrLeft + fx * cellSize
+                val top = qrTop + fy * cellSize
+                val ringRect = RectF(
+                    left + cellSize * 0.5f,
+                    top + cellSize * 0.5f,
+                    left + cellSize * 6.5f,
+                    top + cellSize * 6.5f
+                )
+                val innerRect = RectF(
+                    left + cellSize * 2f,
+                    top + cellSize * 2f,
+                    left + cellSize * 5f,
+                    top + cellSize * 5f
+                )
+                if (style.dotStyle == "square") {
+                    canvas.drawRect(ringRect, finderStrokePaint)
+                    canvas.drawRect(innerRect, finderFillPaint)
+                } else {
+                    canvas.drawRoundRect(ringRect, outerCorner, outerCorner, finderStrokePaint)
+                    canvas.drawRoundRect(innerRect, innerCorner, innerCorner, finderFillPaint)
+                }
+            }
+        }
+
+        for (y in 0 until matrix.height) {
+            for (x in 0 until matrix.width) {
+                if (!matrix[x, y] || isFinderModule(x, y)) continue
                 val cx = qrLeft + x * cellSize
                 val cy = qrTop + y * cellSize
                 when (style.dotStyle) {
@@ -128,19 +191,19 @@ object QrCodeStudioEngine {
                             cx + cellSize / 2f,
                             cy + cellSize / 2f,
                             cellSize * 0.44f,
-                            paint
+                            modulePaint
                         )
                     }
                     "rounded" -> {
                         canvas.drawRoundRect(
-                            RectF(cx + 0.5f, cy + 0.5f, cx + cellSize - 0.5f, cy + cellSize - 0.5f),
-                            cellSize * 0.32f,
-                            cellSize * 0.32f,
-                            paint
+                            RectF(cx, cy, cx + cellSize, cy + cellSize),
+                            cellSize * 0.28f,
+                            cellSize * 0.28f,
+                            modulePaint
                         )
                     }
                     else -> {
-                        canvas.drawRect(cx, cy, cx + cellSize + 0.4f, cy + cellSize + 0.4f, paint)
+                        canvas.drawRect(cx, cy, cx + cellSize + 0.4f, cy + cellSize + 0.4f, modulePaint)
                     }
                 }
             }
@@ -263,6 +326,146 @@ object QrCodeStudioEngine {
             FileOutputStream(pdfFile).use { fos -> document.writeTo(fos) }
             document.close()
             pdfFile
+        }
+    }
+
+    fun generateQrSvg(
+        qrContent: String,
+        doorbellName: String,
+        style: QrStyleConfig,
+        widthPx: Int = 900,
+        heightPx: Int = 1140
+    ): String {
+        fun escapeXml(text: String): String = text
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&apos;")
+
+        fun colorToHex(colorInt: Int): String =
+            String.format("#%06X", 0xFFFFFF and colorInt)
+
+        val bgColor = colorToHex(parseColorSafe(style.bgColor, Color.WHITE))
+        val fgColor = colorToHex(parseColorSafe(style.fgColor, Color.parseColor("#0F172A")))
+        val accentColor = colorToHex(parseColorSafe(style.accentColor, Color.parseColor("#0D9488")))
+
+        val cardBg = when (style.frameStyle) {
+            "brass" -> "#18181B"
+            "architectural" -> "#0F172A"
+            "condominium" -> "#0F292E"
+            else -> bgColor
+        }
+        val headerTextColor = if (style.frameStyle == "minimal") fgColor else "#FFFFFF"
+        val borderColor = if (style.frameStyle == "brass") "#D97706" else accentColor
+
+        val qrBoxSize = widthPx * 0.72f
+        val qrLeft = (widthPx - qrBoxSize) / 2f
+        val qrTop = 240f
+
+        val hints = mapOf(
+            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H,
+            EncodeHintType.MARGIN to 2,
+            EncodeHintType.CHARACTER_SET to "UTF-8"
+        )
+        val safeContent = qrContent.ifBlank { "timbreqr://qr/demo" }
+        val matrix = QRCodeWriter().encode(safeContent, BarcodeFormat.QR_CODE, 0, 0, hints)
+        val modules = matrix.width
+        val cellSize = qrBoxSize / modules
+
+        var minX = modules
+        var minY = modules
+        var maxX = -1
+        var maxY = -1
+        for (y in 0 until matrix.height) {
+            for (x in 0 until matrix.width) {
+                if (matrix[x, y]) {
+                    if (x < minX) minX = x
+                    if (y < minY) minY = y
+                    if (x > maxX) maxX = x
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+
+        fun isFinderModule(x: Int, y: Int): Boolean {
+            if (maxX < 0) return false
+            val inTopLeft = x in minX..(minX + 6) && y in minY..(minY + 6)
+            val inTopRight = x in (maxX - 6)..maxX && y in minY..(minY + 6)
+            val inBottomLeft = x in minX..(minX + 6) && y in (maxY - 6)..maxY
+            return inTopLeft || inTopRight || inBottomLeft
+        }
+
+        val sb = StringBuilder()
+        sb.appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
+        sb.appendLine("""<svg xmlns="http://www.w3.org/2000/svg" width="$widthPx" height="$heightPx" viewBox="0 0 $widthPx $heightPx">""")
+        sb.appendLine("""  <rect x="0" y="0" width="$widthPx" height="$heightPx" rx="56" ry="56" fill="$cardBg"/>""")
+        sb.appendLine("""  <rect x="24" y="24" width="${widthPx - 48}" height="${heightPx - 48}" rx="42" ry="42" fill="none" stroke="$borderColor" stroke-width="10"/>""")
+        sb.appendLine("""  <rect x="${widthPx * 0.2f}" y="64" width="${widthPx * 0.6f}" height="62" rx="31" ry="31" fill="$borderColor"/>""")
+        sb.appendLine("""  <text x="${widthPx / 2f}" y="106" fill="#FFFFFF" font-family="sans-serif" font-size="30" font-weight="bold" text-anchor="middle" letter-spacing="4">${escapeXml(style.headerText.uppercase().take(24))}</text>""")
+        sb.appendLine("""  <text x="${widthPx / 2f}" y="198" fill="$headerTextColor" font-family="sans-serif" font-size="48" font-weight="bold" text-anchor="middle">${escapeXml(doorbellName.take(26))}</text>""")
+        sb.appendLine("""  <rect x="${qrLeft - 26f}" y="${qrTop - 26f}" width="${qrBoxSize + 52f}" height="${qrBoxSize + 52f}" rx="36" ry="36" fill="$bgColor"/>""")
+
+        if (maxX >= 6 && maxY >= 6) {
+            val finderOrigins = listOf(minX to minY, (maxX - 6) to minY, minX to (maxY - 6))
+            val outerCorner = if (style.dotStyle == "square") 0f else cellSize * 1.15f
+            val innerCorner = if (style.dotStyle == "square") 0f else cellSize * 0.65f
+            for ((fx, fy) in finderOrigins) {
+                val left = qrLeft + fx * cellSize
+                val top = qrTop + fy * cellSize
+                sb.appendLine("""  <rect x="${left + cellSize * 0.5f}" y="${top + cellSize * 0.5f}" width="${cellSize * 6f}" height="${cellSize * 6f}" rx="$outerCorner" ry="$outerCorner" fill="none" stroke="$accentColor" stroke-width="$cellSize"/>""")
+                sb.appendLine("""  <rect x="${left + cellSize * 2f}" y="${top + cellSize * 2f}" width="${cellSize * 3f}" height="${cellSize * 3f}" rx="$innerCorner" ry="$innerCorner" fill="$accentColor"/>""")
+            }
+        }
+
+        for (y in 0 until matrix.height) {
+            for (x in 0 until matrix.width) {
+                if (!matrix[x, y] || isFinderModule(x, y)) continue
+                val cx = qrLeft + x * cellSize
+                val cy = qrTop + y * cellSize
+                when (style.dotStyle) {
+                    "dots" -> sb.appendLine("""  <circle cx="${cx + cellSize / 2f}" cy="${cy + cellSize / 2f}" r="${cellSize * 0.44f}" fill="$fgColor"/>""")
+                    "rounded" -> {
+                        val r = cellSize * 0.28f
+                        sb.appendLine("""  <rect x="$cx" y="$cy" width="$cellSize" height="$cellSize" rx="$r" ry="$r" fill="$fgColor"/>""")
+                    }
+                    else -> sb.appendLine("""  <rect x="$cx" y="$cy" width="${cellSize + 0.4f}" height="${cellSize + 0.4f}" fill="$fgColor"/>""")
+                }
+            }
+        }
+
+        sb.appendLine("""  <text x="${widthPx / 2f}" y="${qrTop + qrBoxSize + 104f}" fill="$headerTextColor" font-family="sans-serif" font-size="36" font-weight="bold" text-anchor="middle">${escapeXml(style.footerText.take(36))}</text>""")
+        sb.appendLine("""  <text x="${widthPx / 2f}" y="${heightPx - 64f}" fill="$borderColor" font-family="monospace" font-size="24" font-weight="bold" text-anchor="middle">TIMBREQR • VIDEOLLAMADA INSTANTÁNEA</text>""")
+        sb.appendLine("""</svg>""")
+        return sb.toString()
+    }
+
+    suspend fun saveQrSvgLocally(
+        context: Context,
+        doorbellUuid: String,
+        doorbellName: String,
+        svgContent: String
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val safeId = doorbellUuid.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            val baseDir = File(context.filesDir, "qr_exports").apply { mkdirs() }
+            val outFile = File(baseDir, "qr_${safeId}.svg")
+            require(outFile.canonicalPath.startsWith(baseDir.canonicalPath + File.separator))
+            outFile.writeText(svgContent, Charsets.UTF_8)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, "TimbreQR_${doorbellName.take(20)}_$safeId.svg")
+                    put(MediaStore.Downloads.MIME_TYPE, "image/svg+xml")
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/TimbreQR")
+                }
+                context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)?.let { uri ->
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(svgContent.toByteArray(Charsets.UTF_8))
+                    }
+                }
+            }
+            outFile
         }
     }
 

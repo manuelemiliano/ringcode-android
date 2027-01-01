@@ -195,7 +195,6 @@ fun DoorbellsScreen(
 
             if (uiState.doorbells.isEmpty() && !uiState.isLoadingDoorbells) {
                 EmptyDoorbellsState(
-                    onCreateClick = { showCreateSheet = true },
                     modifier = Modifier
                         .weight(1f)
                         .padding(20.dp)
@@ -393,7 +392,6 @@ private fun DoorbellCard(
 
 @Composable
 private fun EmptyDoorbellsState(
-    onCreateClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val previewPainter = if (LocalInspectionMode.current) {
@@ -430,15 +428,6 @@ private fun EmptyDoorbellsState(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(18.dp))
-        Button(
-            onClick = onCreateClick,
-            modifier = Modifier.height(48.dp)
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Crear timbre ahora")
-        }
     }
 }
 

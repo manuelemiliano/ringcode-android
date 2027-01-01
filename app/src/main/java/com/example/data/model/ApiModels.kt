@@ -217,7 +217,9 @@ data class CallLogDto(
     @Json(name = "ended_at") val endedAt: String? = null,
     @Json(name = "duration_seconds") val durationSeconds: Int = 0,
     @Json(name = "answered_by_name") val answeredByName: String? = null,
-    @Json(name = "snapshot_url") val snapshotUrl: String? = null
+    @Json(name = "snapshot_url") val snapshotUrl: String? = null,
+    @Json(name = "caller_id") val callerId: String? = null,
+    @Json(name = "caller_label") val callerLabel: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -268,6 +270,8 @@ data class IncomingCallPayload(
     val localSnapshotPath: String? = null,
     val geofenceVerified: Boolean = false,
     val distanceMeters: Int? = null,
+    val callerId: String? = null,
+    val callerLabel: String? = null,
     val receivedAtMillis: Long = System.currentTimeMillis()
 )
 

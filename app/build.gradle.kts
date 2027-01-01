@@ -19,8 +19,8 @@ android {
     versionCode = 1
     versionName = "1.0"
 
-    buildConfigField("String", "DEFAULT_API_BASE_URL", "\"https://api.timbreqr.example/api/v1/\"")
-    buildConfigField("String", "DEFAULT_REVERB_WS_URL", "\"wss://api.timbreqr.example/app/timbreqr\"")
+    buildConfigField("String", "DEFAULT_API_BASE_URL", "\"https://ringcode.ulew.mx/api/v1/\"")
+    buildConfigField("String", "DEFAULT_REVERB_WS_URL", "\"wss://ringcode.ulew.mx/app/MYjq0crgbtUp0uTSAkkt?protocol=7&client=android&version=1.0\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

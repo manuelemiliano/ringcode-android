@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
@@ -21,6 +24,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Save
@@ -161,6 +166,26 @@ fun QrStudioTab(
             FilledTonalButton(
                 onClick = {
                     scope.launch {
+                        val svg = QrCodeStudioEngine.generateQrSvg(qrPayload, doorbell.name, style)
+                        QrCodeStudioEngine.saveQrSvgLocally(context, doorbell.uuid, doorbell.name, svg).fold(
+                            onSuccess = { localStatus = "SVG guardado en Descargas/TimbreQR: ${it.name}" },
+                            onFailure = { localStatus = "No se pudo guardar el SVG." }
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("qr_save_svg_button")
+            ) {
+                Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("SVG")
+            }
+
+            FilledTonalButton(
+                onClick = {
+                    scope.launch {
                         QrCodeStudioEngine.exportPrintablePdf(context, doorbell.uuid, doorbell.name, renderedBitmap).fold(
                             onSuccess = { pdfFile ->
                                 localStatus = "PDF imprimible listo: ${pdfFile.name}"
@@ -186,6 +211,27 @@ fun QrStudioTab(
                 Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("PDF")
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("URL del timbre QR", qrPayload))
+                    localStatus = "URL copiada al portapapeles."
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("qr_copy_url_button")
+            ) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Copiar URL")
             }
 
             OutlinedButton(

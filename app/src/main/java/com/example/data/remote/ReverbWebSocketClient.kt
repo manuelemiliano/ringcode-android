@@ -230,7 +230,13 @@ class ReverbWebSocketClient(
                     geofenceVerified = dataObj.optBoolean("geofence_verified", false),
                     distanceMeters = if (dataObj.has("distance_meters") && !dataObj.isNull("distance_meters")) {
                         dataObj.optInt("distance_meters")
-                    } else null
+                    } else null,
+                    callerId = dataObj.optNullableString("caller_id")
+                        ?: dataObj.optNullableString("visitor_fingerprint")
+                        ?: dataObj.optNullableString("caller_identifier")
+                        ?: dataObj.optNullableString("visitor_id"),
+                    callerLabel = dataObj.optNullableString("caller_label")
+                        ?: dataObj.optNullableString("visitor_name")
                 )
                 android.util.Log.d("ReverbWS", "Incoming call parsed: uuid=${payload.callUuid} doorbell=${payload.doorbellName}")
                 if (payload.callUuid.isNotBlank()) {

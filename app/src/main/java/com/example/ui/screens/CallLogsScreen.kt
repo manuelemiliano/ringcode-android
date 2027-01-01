@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CallMissed
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
@@ -73,7 +74,8 @@ fun CallLogsScreen(
     uiState: DoorbellsUiState,
     onSyncAll: () -> Unit,
     onDownloadSnapshot: (callUuid: String, remoteUrl: String) -> Unit,
-    onDeleteLog: (callUuid: String) -> Unit
+    onDeleteLog: (callUuid: String) -> Unit,
+    onBlockCaller: (callerId: String, label: String, doorbellName: String) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     var filter by remember { mutableStateOf(LogFilter.ALL) }
@@ -204,7 +206,16 @@ fun CallLogsScreen(
                                     runCatching { context.startActivity(Intent.createChooser(shareIntent, "Compartir grabación")) }
                                 }
                             },
-                            onDelete = { onDeleteLog(log.callUuid) }
+                            onDelete = { onDeleteLog(log.callUuid) },
+                            onBlock = log.callerId?.let { cid ->
+                                {
+                                    onBlockCaller(
+                                        cid,
+                                        log.callerLabel ?: "Visitante",
+                                        log.doorbellName
+                                    )
+                                }
+                            }
                         )
                     }
                 }
@@ -243,7 +254,8 @@ private fun CallLogItemCard(
     onDownloadSnapshot: (String) -> Unit,
     onPlayRecording: (String) -> Unit,
     onShareRecording: (String) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onBlock: (() -> Unit)? = null
 ) {
     val localSnapFile = log.localSnapshotPath?.let { File(it) }?.takeIf { it.exists() }
     val snapModel: Any? = localSnapFile ?: log.remoteSnapshotUrl
@@ -377,6 +389,16 @@ private fun CallLogItemCard(
                         Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Compartir")
+                    }
+                }
+                if (onBlock != null) {
+                    OutlinedButton(
+                        onClick = onBlock,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Bloquear")
                     }
                 }
             }

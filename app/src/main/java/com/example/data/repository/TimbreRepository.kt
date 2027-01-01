@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import com.example.data.local.AppDatabase
+import com.example.data.local.BlockedCallerEntity
 import com.example.data.local.CallLogEntity
 import com.example.data.local.DoorbellCacheEntity
 import com.example.data.local.SessionConfig
@@ -73,6 +74,28 @@ class TimbreRepository(
     }
 
     val localCallLogsFlow: Flow<List<CallLogEntity>> = db.callLogDao().observeAllLogs()
+
+    val blockedCallersFlow: Flow<List<BlockedCallerEntity>> = db.blockedCallerDao().observeAll()
+
+    suspend fun isCallerBlocked(callerId: String?): Boolean {
+        if (callerId.isNullOrBlank()) return false
+        return db.blockedCallerDao().isBlocked(callerId)
+    }
+
+    suspend fun blockCaller(callerId: String, label: String, doorbellName: String) {
+        if (callerId.isBlank()) return
+        db.blockedCallerDao().upsert(
+            BlockedCallerEntity(
+                callerId = callerId.trim(),
+                label = label.ifBlank { "Visitante" },
+                doorbellName = doorbellName.ifBlank { "Timbre QR" }
+            )
+        )
+    }
+
+    suspend fun unblockCaller(callerId: String) {
+        db.blockedCallerDao().deleteById(callerId)
+    }
 
     fun observeLogsForDoorbell(doorbellUuid: String): Flow<List<CallLogEntity>> =
         db.callLogDao().observeLogsForDoorbell(doorbellUuid)
@@ -378,7 +401,9 @@ class TimbreRepository(
         remoteSnapshotUrl: String? = null,
         localSnapshotPath: String? = null,
         answeredByName: String? = null,
-        durationSeconds: Int = 0
+        durationSeconds: Int = 0,
+        callerId: String? = null,
+        callerLabel: String? = null
     ) {
         val existing = db.callLogDao().getByUuid(callUuid)
         val isoNow = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date())
@@ -397,6 +422,8 @@ class TimbreRepository(
                 localSnapshotPath = localSnapshotPath ?: existing?.localSnapshotPath,
                 localRecordingPath = existing?.localRecordingPath,
                 recordingSizeBytes = existing?.recordingSizeBytes ?: 0L,
+                callerId = callerId ?: existing?.callerId,
+                callerLabel = callerLabel ?: existing?.callerLabel,
                 updatedAtMillis = System.currentTimeMillis()
             )
         )

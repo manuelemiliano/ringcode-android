@@ -35,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.MusicNote
@@ -85,6 +86,8 @@ fun SettingsScreen(
     onSaveAlertPrefs: (Boolean, Boolean) -> Unit,
     onSyncFcmToken: (String) -> Unit,
     onOpenVisitorMode: () -> Unit,
+    onOpenBlockedCallers: () -> Unit = {},
+    blockedCount: Int = 0,
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
@@ -420,7 +423,22 @@ fun SettingsScreen(
                 }
             }
 
-            // Visitor mode launcher & Logout
+            // Blocked callers & Visitor mode launcher & Logout
+            OutlinedButton(
+                onClick = onOpenBlockedCallers,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("settings_open_blocked_callers_button")
+            ) {
+                Icon(Icons.Rounded.Block, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (blockedCount > 0) "Personas bloqueadas ($blockedCount)"
+                    else "Personas bloqueadas"
+                )
+            }
+
             OutlinedButton(
                 onClick = onOpenVisitorMode,
                 modifier = Modifier

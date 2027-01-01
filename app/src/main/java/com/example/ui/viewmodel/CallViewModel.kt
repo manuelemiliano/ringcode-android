@@ -144,6 +144,11 @@ class CallViewModel(
     private fun restorePendingFcmIncomingCall() {
         val pending = FcmEventBus.consumePendingIncomingCall() ?: return
         viewModelScope.launch {
+            if (repository.isCallerBlocked(pending.callerId)) {
+                telecomManager.stopRinging(pending.callUuid, DisconnectCause.REJECTED)
+                repository.rejectCall(pending.callUuid)
+                return@launch
+            }
             _state.update { it.copy(incomingCall = pending) }
             reverbClient.subscribeCallChannel(pending.callUuid, isPrivate = true)
             val session = repository.sessionFlow.first()
@@ -183,6 +188,11 @@ class CallViewModel(
         ) {
             return
         }
+        if (repository.isCallerBlocked(payload.callerId)) {
+            telecomManager.stopRinging(payload.callUuid, DisconnectCause.REJECTED)
+            repository.rejectCall(payload.callUuid)
+            return
+        }
         val session = repository.sessionFlow.first()
 
         // Immediately show incoming call screen and start local ringtone/vibration + TelecomManager
@@ -201,7 +211,9 @@ class CallViewModel(
             unitLabel = payload.unitLabel,
             status = "missed",
             remoteSnapshotUrl = payload.snapshotUrl,
-            localSnapshotPath = payload.localSnapshotPath
+            localSnapshotPath = payload.localSnapshotPath,
+            callerId = payload.callerId,
+            callerLabel = payload.callerLabel
         )
 
         // RF-11: Download visitor snapshot in parallel so ringing is never delayed
@@ -447,6 +459,45 @@ class CallViewModel(
                 doorbellName = incoming.doorbellName,
                 unitLabel = incoming.unitLabel,
                 status = "rejected"
+            )
+        }
+    }
+
+    fun blockIncomingCaller() {
+        val incoming = _state.value.incomingCall ?: return
+        val callerId = incoming.callerId
+        if (callerId.isNullOrBlank()) {
+            _state.update {
+                it.copy(
+                    statusBanner = "El servidor aún no envía un identificador del visitante para bloquearlo."
+                )
+            }
+            return
+        }
+        telecomManager.stopRinging(incoming.callUuid, DisconnectCause.REJECTED)
+        reverbClient.unsubscribeCallChannel(incoming.callUuid, isPrivate = true)
+        pendingSignals.remove(incoming.callUuid)
+        _state.update {
+            it.copy(
+                incomingCall = null,
+                statusBanner = "Visitante bloqueado en este dispositivo."
+            )
+        }
+        viewModelScope.launch {
+            repository.blockCaller(
+                callerId = callerId,
+                label = incoming.callerLabel ?: "Visitante",
+                doorbellName = incoming.doorbellName
+            )
+            repository.rejectCall(incoming.callUuid)
+            repository.recordIncomingOrActiveLog(
+                callUuid = incoming.callUuid,
+                doorbellUuid = incoming.doorbellUuid,
+                doorbellName = incoming.doorbellName,
+                unitLabel = incoming.unitLabel,
+                status = "rejected",
+                callerId = callerId,
+                callerLabel = incoming.callerLabel
             )
         }
     }

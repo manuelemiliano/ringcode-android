@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Person
@@ -34,6 +35,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,7 +61,8 @@ import java.io.File
 fun IncomingCallScreen(
     payload: IncomingCallPayload,
     onAnswer: () -> Unit,
-    onReject: () -> Unit
+    onReject: () -> Unit,
+    onBlock: () -> Unit = {}
 ) {
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -257,6 +260,22 @@ fun IncomingCallScreen(
                     Spacer(Modifier.width(8.dp))
                     Text("Contestar", style = MaterialTheme.typography.titleMedium)
                 }
+            }
+
+            OutlinedButton(
+                onClick = onBlock,
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = Color(0xFFFCA5A5)
+                ),
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("block_caller_button")
+            ) {
+                Icon(Icons.Rounded.Block, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Bloquear visitante")
             }
         }
     }
